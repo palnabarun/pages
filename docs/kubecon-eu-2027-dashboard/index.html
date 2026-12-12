@@ -212,14 +212,18 @@ body { margin: 0; }
 
   <section class="kc-card" id="sessions">
     <h2 class="kc-h2">All talks</h2>
-    <p class="kc-cap">Filtered by the track picked above. Search matches title, speakers and companies.</p>
+    <p class="kc-cap">Search by title, speaker or company. The track selection also applies to the company ranking.</p>
     <div class="kc-controls">
+      <label>Track <select class="dash-select" data-draw="trackpick" aria-label="All talks track"></select></label>
+      <label>Company <select class="dash-select" id="kc-company"></select></label>
+      <label>Day <select class="dash-select" id="kc-day"></select></label>
+      <label>End user <select class="dash-select" id="kc-end-user"></select></label>
       <input class="kc-input" type="search" id="kc-search" placeholder="Search talks, speakers, companies" aria-label="Search talks">
       <span class="kc-count" data-draw="sesscount"></span>
     </div>
     <div class="kc-tablewrap">
       <table class="kc-table" data-source="sessions" data-row-key="id">
-        <thead><tr><th data-field="title">Talk</th><th data-field="track">Track</th><th data-field="companies">Companies</th><th data-field="speakers">Speakers</th><th data-field="day">When</th><th data-field="end_user">End user</th></tr></thead>
+        <thead><tr><th data-field="title">Talk</th><th data-field="track">Track</th><th data-field="companies">Companies</th><th data-field="speakers">Speakers</th><th data-field="day">When</th></tr></thead>
         <tbody data-draw="sessrows"></tbody>
       </table>
     </div>
@@ -414,7 +418,7 @@ dash.draw('trackpick', sel => {
   const rows = d.status === 'ok' ? d.data : [];
   sel.replaceChildren(new Option('All tracks', ''), ...rows.map(r => new Option(`${r.track} (${r.talks})`, r.track)));
   sel.value = kc.track;
-  sel.onchange = () => { kc.track = sel.value; dash.draw('companybars'); dash.draw('sessrows'); dash.draw('sesscount'); };
+  sel.onchange = () => { kc.track = sel.value; dash.draw('trackpick'); dash.draw('companybars'); dash.draw('sessrows'); dash.draw('sesscount'); };
 });
 
 dash.draw('companybars', el => {
@@ -504,11 +508,20 @@ dash.draw('companyrows', tb => {
   }
 });
 
+const sessionsByCompany = new Map();
+for (const { company, session_id } of dash.data('session_companies').data) {
+  if (!sessionsByCompany.has(company)) sessionsByCompany.set(company, new Set());
+  sessionsByCompany.get(company).add(session_id);
+}
+
 window.kcMatches = function () {
   const d = dash.data('sessions');
   if (d.status !== 'ok') return null;
   const q = (kc.q || '').trim().toLowerCase();
   return d.data.filter(r => (!kc.track || r.track === kc.track) &&
+    (!kc.company || sessionsByCompany.get(kc.company).has(r.id)) &&
+    (!kc.day || r.day === kc.day) &&
+    (!kc.end_user || r.end_user === kc.end_user) &&
     (!q || [r.title, r.speakers, r.companies].some(s => (s || '').toLowerCase().includes(q))));
 };
 
@@ -518,13 +531,13 @@ dash.draw('sessrows', tb => {
   const rows = kcMatches();
   tb.replaceChildren();
   const st = dash.data('sessions').status;
-  if (!rows) { if (st !== 'loading') { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 6; td.className = 'kc-msg'; td.textContent = st === 'error' ? 'This table could not load its data.' : '—'; } return; }
+  if (!rows) { if (st !== 'loading') { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 5; td.className = 'kc-msg'; td.textContent = st === 'error' ? 'This table could not load its data.' : '—'; } return; }
   const sorted = rows.slice().sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start) || a.title.localeCompare(b.title));
   for (const r of sorted) {
     const tr = tb.insertRow();
     tr.dataset.key = r.id;
     const pd = parseDay(r.day);
-    [r.title, r.track, r.companies, r.speakers, (pd ? fmtDay(pd) : r.day) + ' · ' + r.start, r.end_user].forEach(v => {
+    [r.title, r.track, r.companies, r.speakers, (pd ? fmtDay(pd) : r.day) + ' · ' + r.start].forEach(v => {
       const td = tr.insertCell(); td.textContent = v == null ? '' : String(v);
     });
   }
@@ -537,6 +550,22 @@ dash.draw('sesscount', el => {
 });
 
 (function () {
+  const sessions = dash.data('sessions').data;
+  function bindFilter(id, field, allLabel, values, label = value => value) {
+    const select = document.getElementById(id);
+    select.add(new Option(allLabel, ''));
+    for (const value of [...new Set(values)].sort((a, b) => a.localeCompare(b))) {
+      select.add(new Option(label(value), value));
+    }
+    select.onchange = () => {
+      kc[field] = select.value;
+      dash.draw('sessrows');
+      dash.draw('sesscount');
+    };
+  }
+  bindFilter('kc-company', 'company', 'All companies', sessionsByCompany.keys());
+  bindFilter('kc-day', 'day', 'All days', sessions.map(r => r.day), day => fmtDay(parseDay(day)));
+  bindFilter('kc-end-user', 'end_user', 'All', sessions.map(r => r.end_user));
   const inputs = document.querySelectorAll('#kc-search');
   for (const inp of inputs) {
     inp.value = kc.q || '';
