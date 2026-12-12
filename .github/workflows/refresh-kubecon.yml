@@ -1,0 +1,47 @@
+name: Refresh KubeCon schedule
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: refresh-kubecon
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Refresh dashboard data from Sessionize
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            https://kubecon-cloudnativecon-europe-2027.sessionize.com/api/schedule \
+            --output "$RUNNER_TEMP/schedule.json"
+          python3 scripts/refresh_kubecon.py "$RUNNER_TEMP/schedule.json"
+      - name: Commit schedule changes
+        run: |
+          git add -- docs/kubecon-eu-2027-dashboard/index.html
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh KubeCon Europe 2027 schedule'
+            git push origin HEAD:main
+          fi
+      - name: Publish the current revision if needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          latest=$(gh api "$endpoint/latest" --jq '[.commit, .status] | join(" ")')
+          if [[ "$latest" != "$(git rev-parse HEAD) built" ]]; then
+            gh api --method POST "$endpoint"
+          fi

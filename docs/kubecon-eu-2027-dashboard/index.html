@@ -243,8 +243,8 @@ body { margin: 0; }
   <details class="kc-notes" id="notes">
     <summary>How these numbers are counted</summary>
     <ul>
-      <li>A talk is any accepted session with at least one named speaker. Keynote placeholders, breaks, registration, co-located event blocks and the Solutions Showcase have no speakers yet, so they are left out.</li>
-      <li>Company is the "Company" each speaker gave Sessionize. Spelling variants are merged (for example Google Cloud into Google, IBM Research into IBM, VMware by Broadcom into Broadcom, AWS and Amazon Web Services). Red Hat stays separate from IBM. Isovalent and Splunk stay separate from Cisco. Five speakers left the field blank: four were filled in from their profile tagline, one is "Unknown".</li>
+      <li>A talk is any accepted session with at least one named speaker.</li>
+      <li>Company is the "Company" each speaker gave Sessionize. Spelling variants are merged (for example Google Cloud into Google, IBM Research into IBM, VMware by Broadcom into Broadcom, AWS and Amazon Web Services). Red Hat stays separate from IBM. Isovalent and Splunk stay separate from Cisco. Missing affiliations use known profile taglines where available and otherwise appear as "Unknown".</li>
       <li>A talk with speakers from two companies counts once for each company, so company totals add up to more than the number of talks.</li>
       <li>"Independent" covers independent, freelance and unaffiliated speakers. It is counted in the tables but left out of the company rankings and the company count.</li>
       <li>Each talk has one track. End-user tags come from CNCF's "End User Programming" category.</li>
@@ -557,12 +557,13 @@ dash.draw('sessrows', tb => {
     tr.insertCell().append(dashboardLink(r.title, sessionUrl));
     const when = tr.insertCell();
     when.textContent = (pd ? fmtDay(pd) : r.day) + ' · ' + r.start + '–' + r.end;
-    const date = r.day.replaceAll('-', '');
+    const startDate = r.day.replaceAll('-', '');
+    const endDate = (r.end_day || r.day).replaceAll('-', '');
     const calendar = new URL('https://calendar.google.com/calendar/render');
     calendar.search = new URLSearchParams({
       action: 'TEMPLATE',
       text: r.title,
-      dates: [r.start, r.end].map(time => date + 'T' + time.replace(':', '') + '00').join('/'),
+      dates: startDate + 'T' + r.start.replace(':', '') + '00/' + endDate + 'T' + r.end.replace(':', '') + '00',
       ctz: 'Europe/Madrid',
       location: r.room + ', Barcelona',
       details: r.speakers + '\n' + sessionUrl
