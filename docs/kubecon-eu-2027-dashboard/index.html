@@ -17,7 +17,7 @@
   --cds-radius: 8px;
   --cds-chart-grid: #e5e3df; --cds-text-secondary: #6b6a68;
   --cds-surface-popover: #ffffff; --cds-border: #d9d6d0; --cds-shadow-popover: 0 4px 16px rgba(0,0,0,.12);
-  max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; color: var(--color-fg); background: var(--color-bg);
+  max-width: 1440px; margin: 0 auto; padding: 24px 16px 48px; color: var(--color-fg); background: var(--color-bg);
 }
 @media (prefers-color-scheme: dark) {
   #dash-root {
@@ -150,6 +150,7 @@ body { margin: 0; }
 .kc-input { font: inherit; font-size: var(--cds-font-size-body); padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background-color: var(--color-bg); color: var(--color-fg); min-width: 0; flex: 1 1 200px; max-width: 360px; }
 #sessions .kc-controls label { min-width: 0; max-width: 100%; }
 #sessions .kc-table { min-width: 720px; }
+@media (min-width: 1100px) { #sessions td:nth-child(2) { white-space: nowrap; width: 1%; } }
 #sessions a { color: #295295; }
 .kc-calendar { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; vertical-align: middle; }
 .kc-calendar:hover, .kc-calendar:focus-visible { background: var(--color-border-line); border-radius: 4px; }
