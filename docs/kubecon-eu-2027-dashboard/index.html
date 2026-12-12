@@ -148,6 +148,10 @@ body { margin: 0; }
 .kc-table td { padding: var(--cds-pad-sm) var(--cds-pad-md); border-bottom: 1px solid var(--color-border-line); vertical-align: top; }
 .kc-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .kc-input { font: inherit; font-size: var(--cds-font-size-body); padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background-color: var(--color-bg); color: var(--color-fg); min-width: 0; flex: 1 1 200px; max-width: 360px; }
+#sessions .kc-controls label { min-width: 0; max-width: 100%; }
+#sessions .kc-table { min-width: 720px; }
+#sessions a { color: #295295; }
+@media (prefers-color-scheme: dark) { #sessions a { color: #a5c6ff; } }
 .kc-count { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
 .kc-msg { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
 .kc-notes summary { cursor: pointer; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
@@ -212,14 +216,14 @@ body { margin: 0; }
 
   <section class="kc-card" id="sessions">
     <h2 class="kc-h2">All talks</h2>
-    <p class="kc-cap">Search by title, speaker or company. The track selection also applies to the company ranking.</p>
+    <p class="kc-cap">Times are local to Barcelona. Search by title, speaker or company. The track selection also applies to the company ranking.</p>
     <div class="kc-controls">
       <label>Track <select class="dash-select" data-draw="trackpick" aria-label="All talks track"></select></label>
       <label>Company <select class="dash-select" id="kc-company"></select></label>
       <label>Day <select class="dash-select" id="kc-day"></select></label>
       <label>End user <select class="dash-select" id="kc-end-user"></select></label>
       <input class="kc-input" type="search" id="kc-search" placeholder="Search talks, speakers, companies" aria-label="Search talks">
-      <span class="kc-count" data-draw="sesscount"></span>
+      <span class="kc-count" data-draw="sesscount" role="status"></span>
     </div>
     <div class="kc-tablewrap">
       <table class="kc-table" data-source="sessions" data-row-key="id">
@@ -525,7 +529,7 @@ window.kcMatches = function () {
     (!q || [r.title, r.speakers, r.companies].some(s => (s || '').toLowerCase().includes(q))));
 };
 
-function sessionizeLink(label, url) {
+function dashboardLink(label, url) {
   const link = document.createElement('a');
   link.href = url;
   link.textContent = label;
@@ -539,17 +543,38 @@ dash.draw('sessrows', tb => {
   tb.replaceChildren();
   const st = dash.data('sessions').status;
   if (!rows) { if (st !== 'loading') { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 5; td.className = 'kc-msg'; td.textContent = st === 'error' ? 'This table could not load its data.' : '—'; } return; }
+  if (!rows.length) {
+    const message = tb.insertRow().insertCell();
+    message.colSpan = 5;
+    message.textContent = 'No talks match. Try another filter or search term.';
+    return;
+  }
   const sorted = rows.slice().sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start) || a.title.localeCompare(b.title));
   for (const r of sorted) {
     const tr = tb.insertRow();
     tr.dataset.key = r.id;
     const pd = parseDay(r.day);
-    tr.insertCell().append(sessionizeLink(r.title, 'https://kubecon-cloudnativecon-europe-2027.sessionize.com/session/' + r.id));
-    tr.insertCell().textContent = (pd ? fmtDay(pd) : r.day) + ' · ' + r.start;
+    const sessionUrl = 'https://kubecon-cloudnativecon-europe-2027.sessionize.com/session/' + r.id;
+    tr.insertCell().append(dashboardLink(r.title, sessionUrl));
+    const when = tr.insertCell();
+    when.textContent = (pd ? fmtDay(pd) : r.day) + ' · ' + r.start + '–' + r.end;
+    const date = r.day.replaceAll('-', '');
+    const calendar = new URL('https://calendar.google.com/calendar/render');
+    calendar.search = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: r.title,
+      dates: [r.start, r.end].map(time => date + 'T' + time.replace(':', '') + '00').join('/'),
+      ctz: 'Europe/Madrid',
+      location: r.room + ', Barcelona',
+      details: r.speakers + '\n' + sessionUrl
+    });
+    const add = dashboardLink('Add to Google Calendar', calendar.href);
+    add.setAttribute('aria-label', 'Add ' + r.title + ' to Google Calendar');
+    when.append(document.createElement('br'), add);
     const speakers = tr.insertCell();
     r.speaker_links.forEach(([name, url], index) => {
       if (index) speakers.append('; ');
-      speakers.append(sessionizeLink(name, url));
+      speakers.append(dashboardLink(name, url));
     });
     tr.insertCell().textContent = r.track;
     tr.insertCell().textContent = r.companies;
