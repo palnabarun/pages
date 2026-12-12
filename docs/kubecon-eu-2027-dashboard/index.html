@@ -152,6 +152,10 @@ body { margin: 0; }
 #sessions .kc-table { min-width: 720px; }
 @media (min-width: 1100px) { #sessions td:nth-child(2) { white-space: nowrap; width: 1%; } }
 #sessions a { color: #295295; }
+.kc-filter { position: relative; }
+.kc-filter summary { cursor: pointer; font-size: 14px; padding: 6px 10px; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); }
+.kc-options { position: absolute; z-index: 6; top: 100%; left: 0; width: max-content; max-width: min(270px, 80vw); max-height: 240px; overflow: auto; padding: 6px; background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); }
+.kc-options label { display: flex; align-items: baseline; gap: 6px; padding: 4px; cursor: pointer; font-size: 14px; }
 .kc-calendar { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; vertical-align: middle; }
 .kc-calendar:hover, .kc-calendar:focus-visible { background: var(--color-border-line); border-radius: 4px; }
 @media (prefers-color-scheme: dark) { #sessions a { color: #a5c6ff; } }
@@ -180,9 +184,9 @@ body { margin: 0; }
 
   <section class="kc-card" id="companies">
     <div class="kc-row"><h2 class="kc-h2">Companies with the most talks</h2></div>
-    <p class="kc-cap">Top 20 by number of talks with at least one of their speakers. Pick a track to see who leads there. Independent and unknown affiliations are left out.</p>
+    <p class="kc-cap">Top 20 by number of talks with at least one of their speakers. Pick tracks to see who leads across them. Independent and unknown affiliations are left out.</p>
     <div class="kc-controls">
-      <select class="dash-select" data-draw="trackpick" aria-label="Track" data-source="track_summary"></select>
+      <details class="kc-filter" data-filter="track"><summary>Track · <span>All</span></summary><div class="kc-options" role="group" aria-label="Track"></div></details>
     </div>
     <div class="kc-chart tall" data-draw="companybars" data-source="session_companies" id="company-chart"></div>
   </section>
@@ -221,10 +225,10 @@ body { margin: 0; }
     <h2 class="kc-h2">All talks</h2>
     <p class="kc-cap">Times are local to Barcelona. Search by title, speaker or company. The track selection also applies to the company ranking.</p>
     <div class="kc-controls">
-      <label>Track <select class="dash-select" data-draw="trackpick" aria-label="All talks track"></select></label>
-      <label>Company <select class="dash-select" id="kc-company"></select></label>
-      <label>Day <select class="dash-select" id="kc-day"></select></label>
-      <label>End user <select class="dash-select" id="kc-end-user"></select></label>
+      <details class="kc-filter" data-filter="track"><summary>Track · <span>All</span></summary><div class="kc-options" role="group" aria-label="Track"></div></details>
+      <details class="kc-filter" data-filter="company"><summary>Company · <span>All</span></summary><div class="kc-options" role="group" aria-label="Company"></div></details>
+      <details class="kc-filter" data-filter="day"><summary>Day · <span>All</span></summary><div class="kc-options" role="group" aria-label="Day"></div></details>
+      <details class="kc-filter" data-filter="end_user"><summary>End user · <span>All</span></summary><div class="kc-options" role="group" aria-label="End user"></div></details>
       <input class="kc-input" type="search" id="kc-search" placeholder="Search talks, speakers, companies" aria-label="Search talks">
       <span class="kc-count" data-draw="sesscount" role="status"></span>
     </div>
@@ -249,7 +253,7 @@ body { margin: 0; }
 </div>
 
 <script>
-window.kc = window.kc || { track: '', q: '' };
+window.kc = { track: new Set(), company: new Set(), day: new Set(), end_user: new Set(), q: '' };
 window.kcNonCompany = ['Independent', 'Unknown'];
 
 dash.calc('kpis', {
@@ -420,17 +424,9 @@ window.kcHBar = function (el, rows, opts) {
 </script>
 
 <script>
-dash.draw('trackpick', sel => {
-  const d = dash.data('track_summary');
-  const rows = d.status === 'ok' ? d.data : [];
-  sel.replaceChildren(new Option('All tracks', ''), ...rows.map(r => new Option(`${r.track} (${r.talks})`, r.track)));
-  sel.value = kc.track;
-  sel.onchange = () => { kc.track = sel.value; dash.draw('trackpick'); dash.draw('companybars'); dash.draw('sessrows'); dash.draw('sesscount'); };
-});
-
 dash.draw('companybars', el => {
   if (kcState(el, ['session_companies']) !== 'ok') return;
-  const links = dash.data('session_companies').data.filter(r => !kcNonCompany.includes(r.company) && (!kc.track || r.track === kc.track));
+  const links = dash.data('session_companies').data.filter(r => !kcNonCompany.includes(r.company) && (!kc.track.size || kc.track.has(r.track)));
   const m = new Map();
   for (const r of links) {
     let o = m.get(r.company);
@@ -439,9 +435,9 @@ dash.draw('companybars', el => {
   }
   const rows = [...m.values()].sort((a, b) => b.talks - a.talks || a.company.localeCompare(b.company)).slice(0, 20).map(o => {
     const tops = [...o.tr].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => `${t}: ${n}`);
-    return { label: o.company, value: o.talks, note: String(o.talks), tip: [`${o.talks} talk${o.talks === 1 ? '' : 's'}`, `${o.speakers} speaker slot${o.speakers === 1 ? '' : 's'}`, ...(kc.track ? [] : ['Top tracks — ' + tops.join(', ')])] };
+    return { label: o.company, value: o.talks, note: String(o.talks), tip: [`${o.talks} talk${o.talks === 1 ? '' : 's'}`, `${o.speakers} speaker slot${o.speakers === 1 ? '' : 's'}`, ...(kc.track.size ? [] : ['Top tracks — ' + tops.join(', ')])] };
   });
-  kcHBar(el, rows, { aria: 'Companies with the most talks' + (kc.track ? ' in ' + kc.track : ''), valueWidth: 40 });
+  kcHBar(el, rows, { aria: 'Companies with the most talks' + (kc.track.size ? ' in ' + [...kc.track].join(', ') : ''), valueWidth: 40 });
 });
 
 dash.draw('trackbars', el => {
@@ -525,10 +521,10 @@ window.kcMatches = function () {
   const d = dash.data('sessions');
   if (d.status !== 'ok') return null;
   const q = (kc.q || '').trim().toLowerCase();
-  return d.data.filter(r => (!kc.track || r.track === kc.track) &&
-    (!kc.company || sessionsByCompany.get(kc.company).has(r.id)) &&
-    (!kc.day || r.day === kc.day) &&
-    (!kc.end_user || r.end_user === kc.end_user) &&
+  return d.data.filter(r => (!kc.track.size || kc.track.has(r.track)) &&
+    (!kc.company.size || [...kc.company].some(company => sessionsByCompany.get(company).has(r.id))) &&
+    (!kc.day.size || kc.day.has(r.day)) &&
+    (!kc.end_user.size || kc.end_user.has(r.end_user)) &&
     (!q || [r.title, r.speakers, r.companies].some(s => (s || '').toLowerCase().includes(q))));
 };
 
@@ -595,21 +591,66 @@ dash.draw('sesscount', el => {
 
 (function () {
   const sessions = dash.data('sessions').data;
-  function bindFilter(id, field, allLabel, values, label = value => value) {
-    const select = document.getElementById(id);
-    select.add(new Option(allLabel, ''));
-    for (const value of [...new Set(values)].sort((a, b) => a.localeCompare(b))) {
-      select.add(new Option(label(value), value));
-    }
-    select.onchange = () => {
-      kc[field] = select.value;
+  const menus = [...document.querySelectorAll('.kc-filter')];
+  const values = {
+    track: sessions.map(r => r.track),
+    company: sessionsByCompany.keys(),
+    day: sessions.map(r => r.day),
+    end_user: sessions.map(r => r.end_user)
+  };
+  for (const menu of menus) {
+    const field = menu.dataset.filter;
+    const selected = kc[field];
+    const options = menu.querySelector('.kc-options');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = 'Clear selection';
+    clear.disabled = true;
+    options.append(clear);
+    function update() {
+      for (const peer of menus.filter(item => item.dataset.filter === field)) {
+        peer.querySelector('summary span').textContent = selected.size ? selected.size + ' selected' : 'All';
+        peer.querySelector('button').disabled = !selected.size;
+        for (const box of peer.querySelectorAll('input')) box.checked = selected.has(box.value);
+      }
+      if (field === 'track') dash.draw('companybars');
       dash.draw('sessrows');
       dash.draw('sesscount');
-    };
+    }
+    clear.onclick = () => { selected.clear(); update(); };
+    for (const value of [...new Set(values[field])].sort((a, b) => a.localeCompare(b))) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = value;
+      box.onchange = () => {
+        if (box.checked) selected.add(value);
+        else selected.delete(value);
+        update();
+      };
+      label.append(box, field === 'day' ? fmtDay(parseDay(value)) : value);
+      options.append(label);
+    }
+    menu.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return;
+      const overflow = options.getBoundingClientRect().right - document.documentElement.clientWidth;
+      if (overflow > 0) options.style.left = -overflow - 8 + 'px';
+    });
   }
-  bindFilter('kc-company', 'company', 'All companies', sessionsByCompany.keys());
-  bindFilter('kc-day', 'day', 'All days', sessions.map(r => r.day), day => fmtDay(parseDay(day)));
-  bindFilter('kc-end-user', 'end_user', 'All', sessions.map(r => r.end_user));
+  document.addEventListener('click', event => {
+    for (const menu of menus) {
+      if (!menu.contains(event.target)) {
+        menu.open = false;
+        menu.querySelector('.kc-options').style.left = '';
+      }
+    }
+  });
   const inputs = document.querySelectorAll('#kc-search');
   for (const inp of inputs) {
     inp.value = kc.q || '';
